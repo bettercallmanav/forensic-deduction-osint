@@ -1,6 +1,8 @@
 # Forensic Deduction and Visual OSINT
 
-A skill for Claude that works out where and when a photo was taken, shows what a photo gives away before you post it, and reads chats or statements for gaps and contradictions.
+An AI agent skill that works out where and when a photo was taken, shows what a photo gives away before you post it, and reads chats or statements for gaps and contradictions.
+
+**Works with ChatGPT, Gemini, Claude** and other AI agents that read `SKILL.md` skills, an [open format](https://agentskills.io).
 
 > **Early version. Check the result yourself.** It can be wrong, including when it sounds sure. Open the Street View link and compare before you rely on an answer. Nothing here is evidence for legal, police or work matters.
 
@@ -29,13 +31,35 @@ It does not identify people from their faces, and it does not find where a priva
 
 **1. The skill**
 
-In the Claude app, upload `forensic-deduction-osint.skill` in the skills settings. For Claude Code, download the file and run this in the same folder:
+Download [`forensic-deduction-osint.skill`](https://github.com/bettercallmanav/forensic-deduction-osint/raw/main/forensic-deduction-osint.skill). It is an ordinary ZIP file, so if an app asks for a `.zip`, rename it.
+
+In an app:
+
+| App | How to add it |
+|---|---|
+| **ChatGPT** | Plugins → Skills → Add → Upload from your computer. Needs a Business, Enterprise, Healthcare or Edu plan, and your workspace must allow uploads |
+| **Gemini** | On a computer: Customize → Skills → Create → Upload. Unzip the file first and choose the `forensic-deduction-osint` folder |
+| **Claude** | Customize → Skills → + → Create skill → Upload a skill, or Plugins → Add if you see that instead. Code execution must be on |
+
+In a coding agent, run one of these in the folder you downloaded to.
+
+OpenAI Codex, Gemini CLI and Google Antigravity share one folder:
+
+```bash
+mkdir -p ~/.agents/skills && unzip forensic-deduction-osint.skill -d ~/.agents/skills
+```
+
+Claude Code has its own:
 
 ```bash
 mkdir -p ~/.claude/skills && unzip forensic-deduction-osint.skill -d ~/.claude/skills
 ```
 
+Using something else? Put the `forensic-deduction-osint` folder wherever your agent keeps its skills.
+
 **2. Pillow, for the photo script**
+
+This step is for coding agents on your own computer. In the ChatGPT, Gemini and Claude apps there is nothing to install.
 
 The scripts need Python 3.9 or newer. Only `image_forensics.py` needs anything extra, which is Pillow 9.1 or newer:
 
@@ -49,7 +73,7 @@ For iPhone HEIC photos, also run:
 python3 -m pip install pillow-heif
 ```
 
-If pip says `externally-managed-environment` (common with Homebrew and Linux), make a separate environment and start Claude Code from the same terminal:
+If pip says `externally-managed-environment` (common with Homebrew and Linux), make a separate environment and start your agent from the same terminal:
 
 ```bash
 python3 -m venv ~/.venvs/osint && source ~/.venvs/osint/bin/activate && python3 -m pip install pillow pillow-heif
@@ -70,9 +94,11 @@ Share a photo or a chat and ask in plain words:
 - "When was this taken?"
 - "Read this chat and tell me what doesn't add up."
 
+Most agents pick the skill up by themselves. To call it by name, type `@` in ChatGPT or `$` in Codex, then choose `forensic-deduction-osint`.
+
 ## The scripts
 
-None of them use the network. They print links and queries for you or Claude to open.
+None of them use the network. They print links and queries for you or your agent to open.
 
 | Script | Commands |
 |---|---|
@@ -98,6 +124,8 @@ forensic-deduction-osint.skill     # The same folder, packed for installing
 
 ## Known limits
 
+- How far it gets depends on the agent. It needs to see images. Without a browser or map tool it stops at "Likely" and gives you the link to check.
+- It has been used mostly in Claude so far, so other agents have had less testing. If something breaks in yours, please open an issue.
 - Shops in small Indian towns are often missing from OpenStreetMap, and Street View does not reach every lane.
 - `find-camera` needs the whole, uncropped photo and landmarks you can place on a map.
 - `state-check` covers India only. Its phone code list is short.
