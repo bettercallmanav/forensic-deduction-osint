@@ -8,6 +8,16 @@ An AI agent skill that works out where and when a photo was taken, shows what a 
 
 One rule runs through all of it: **a clue gives you a guess, only a check gives you an answer.**
 
+## See it work
+
+<p align="center">
+  <a href="media/just-1-frame.mp4"><img src="media/just-1-frame.jpg" width="300" alt="Just 1 frame. AI found the place. Click to watch the video."></a>
+</p>
+
+I paused a stranger's vlog at 0:02 and gave that one frame to an AI. No GPS, no caption, no title. It named the junction.
+
+[Watch the video](media/just-1-frame.mp4) (45 seconds, with sound)
+
 ## What it does
 
 **Photos of places**
@@ -120,6 +130,7 @@ forensic-deduction-osint/
     forensic-statement-matrix.md   # How to read chats and statements
   scripts/                         # The three scripts above
 forensic-deduction-osint.skill     # The same folder, packed for installing
+media/                             # The video and thumbnail above
 ```
 
 ## Known limits
@@ -133,4 +144,6 @@ forensic-deduction-osint.skill     # The same folder, packed for installing
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE), except the `media` folder.
+
+The street frame in the video and thumbnail is from a vlog by Joshi Epics (YouTube). It is not covered by this repository's licence.
