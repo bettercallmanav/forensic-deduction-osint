@@ -11,13 +11,15 @@ One rule runs through all of it: **a clue gives you a guess, only a check gives 
 ## See it work
 
 <p align="center">
-  <a href="https://github.com/user-attachments/assets/fc0899d6-ec5d-4be0-9a35-95f603c34d26"><img src="media/just-1-frame.jpg" width="300" alt="Just 1 frame. AI found the place. Click to watch the video."></a>
+  <a href="#demo-video"><img src="media/just-1-frame.jpg" width="300" alt="Just 1 frame. AI found the place. Click to watch the video."></a>
 </p>
 
 I paused a stranger's vlog at 0:02 and gave that one frame to an AI. No GPS, no caption, no title. It named the junction.
 
 <details>
 <summary><b>Watch the video</b> (45 seconds, with sound)</summary>
+
+<a name="demo-video"></a>
 
 https://github.com/user-attachments/assets/fc0899d6-ec5d-4be0-9a35-95f603c34d26
 
