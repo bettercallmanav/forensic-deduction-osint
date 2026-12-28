@@ -102,3 +102,7 @@ forensic-deduction-osint.skill     # The same folder, packed for installing
 - `find-camera` needs the whole, uncropped photo and landmarks you can place on a map.
 - `state-check` covers India only. Its phone code list is short.
 - In mixed Hindi and English text, "main" and "me" can mean two things. "Main" is judged from the words around it. "Me" always counts as English, so those counts are rough.
+
+## License
+
+[MIT](./LICENSE)
