@@ -1,5 +1,7 @@
 # Forensic Deduction and Visual OSINT
 
+<a href="#see-it-work"><img src="media/banner.jpg" width="100%" alt="Just 1 frame. AI found the place. Click to go to the video."></a>
+
 An AI agent skill that works out where and when a photo was taken, shows what a photo gives away before you post it, and reads chats or statements for gaps and contradictions.
 
 **Works with ChatGPT, Gemini, Claude** and other AI agents that read `SKILL.md` skills, an [open format](https://agentskills.io).
@@ -10,20 +12,9 @@ One rule runs through all of it: **a clue gives you a guess, only a check gives 
 
 ## See it work
 
-<p align="center">
-  <a href="#demo-video"><img src="media/just-1-frame.jpg" width="300" alt="Just 1 frame. AI found the place. Click to watch the video."></a>
-</p>
-
-I paused a stranger's vlog at 0:02 and gave that one frame to an AI. No GPS, no caption, no title. It named the junction.
-
-<details>
-<summary><b>Watch the video</b> (45 seconds, with sound)</summary>
-
-<a name="demo-video"></a>
+I paused a stranger's vlog at 0:02 and gave that one frame to an AI. No GPS, no caption, no title. It named the junction. (45 seconds, with sound)
 
 https://github.com/user-attachments/assets/fc0899d6-ec5d-4be0-9a35-95f603c34d26
-
-</details>
 
 ## What it does
 
@@ -137,7 +128,7 @@ forensic-deduction-osint/
     forensic-statement-matrix.md   # How to read chats and statements
   scripts/                         # The three scripts above
 forensic-deduction-osint.skill     # The same folder, packed for installing
-media/                             # The thumbnail above
+media/                             # The banner image
 ```
 
 ## Known limits
@@ -151,6 +142,6 @@ media/                             # The thumbnail above
 
 ## License
 
-[MIT](./LICENSE), except the video and its thumbnail.
+[MIT](./LICENSE), except the video and the banner image.
 
-The street frame in the video and thumbnail is from a vlog by Joshi Epics (YouTube). It is not covered by this repository's licence.
+The street frame in the video and banner is from a vlog by Joshi Epics (YouTube). It is not covered by this repository's licence.
