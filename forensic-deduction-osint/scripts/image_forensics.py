@@ -13,6 +13,7 @@ Commands
   compare    put the photo and a candidate view side by side
   recover    brighten dark areas
   ela        error level analysis, JPEG only, weak evidence
+  clean      copy that is safe to post: no metadata, chosen areas covered
 
 Boxes are x1,y1,x2,y2. Values all between 0 and 1 are fractions of the image;
 anything larger is read as pixels.
@@ -90,8 +91,19 @@ def enlarge(img: Image.Image, scale: float) -> Image.Image:
     return img.resize((max(1, round(img.width * scale)), max(1, round(img.height * scale))), Image.Resampling.BICUBIC)
 
 
-def clarify(img: Image.Image) -> Image.Image:
-    return ImageOps.autocontrast(img, cutoff=1).filter(ImageFilter.UnsharpMask(radius=3, percent=90, threshold=2))
+def clarify(img: Image.Image, strong: bool = False) -> Image.Image:
+    """Raise contrast and sharpen. Colours stay true unless strong is set, which stretches red, green and blue apart."""
+    img = ImageOps.autocontrast(img, cutoff=1, preserve_tone=not strong)
+    return img.filter(ImageFilter.UnsharpMask(radius=3, percent=90, threshold=2))
+
+
+def save_pair(plain: Image.Image, clear: Image.Image, out: str, photo: str) -> dict[str, str]:
+    """Save the clarified image as asked, and the untouched one beside it as NAME_plain.png."""
+    path = Path(out)
+    beside = path.with_name(f"{path.stem}_plain.png")
+    if beside.exists() and beside.samefile(photo):  # never write over the user's photo
+        beside = path.with_name(f"{path.stem}_plain_copy.png")
+    return {"output": save(clear, out), "plain": save(plain, str(beside))}
 
 
 def font(size: int) -> Any:
@@ -166,8 +178,12 @@ def cmd_inspect(a: argparse.Namespace) -> None:
         notes.append("DateTime alone can be the last edit or save, not the moment of capture.")
     if captured or gps:
         notes.append("Metadata can be edited. Treat it as a lead and check it against what the picture shows.")
+    # Phones store many upright photos sideways plus a "turn me" tag. The other commands turn them, so report that size.
+    width, height = ImageOps.exif_transpose(img).size
+    if (width, height) != img.size:
+        notes.append(f"Stored sideways as {img.width}x{img.height}. Width, height and all boxes here use the upright photo.")
     show({
-        "file": Path(a.image).name, "format": img.format, "width": img.width, "height": img.height,
+        "file": Path(a.image).name, "format": img.format, "width": width, "height": height,
         "captured": captured, "capture_utc_offset": meta.get("OffsetTimeOriginal"),
         "gps": gps or None, "metadata": meta, "notes": notes,
     })
@@ -200,9 +216,8 @@ def cmd_crop(a: argparse.Namespace) -> None:
     if a.flip:
         part = ImageOps.mirror(part)
     part = enlarge(part, a.scale)
-    if a.enhance:
-        part = clarify(part)
-    show({"output": save(part, a.out), "pixel_box": list(box), "size": list(part.size)})
+    files = save_pair(part, clarify(part, a.strong), a.out, a.image) if a.enhance else {"output": save(part, a.out)}
+    show({**files, "pixel_box": list(box), "size": list(part.size)})
 
 
 def cmd_signs(a: argparse.Namespace) -> None:
@@ -216,7 +231,7 @@ def cmd_signs(a: argparse.Namespace) -> None:
         # Plain on the left of the pair, clarified on the right: sharpening can invent strokes.
         pair = Image.new("RGB", (part.width * 2 + gap, part.height), "white")
         pair.paste(part, (0, 0))
-        pair.paste(clarify(part), (part.width + gap, 0))
+        pair.paste(clarify(part, a.strong), (part.width + gap, 0))
         strips.append((f"{i}  box {box[0]},{box[1]},{box[2]},{box[3]}   left: plain   right: sharpened", pair))
     sheet = Image.new("RGB", (max(p.width for _, p in strips), sum(p.height + bar + gap for _, p in strips)), "white")
     draw, y = ImageDraw.Draw(sheet), 0
@@ -261,7 +276,8 @@ def cmd_straighten(a: argparse.Namespace) -> None:
             if r != i:
                 rows[r] = [vr - rows[r][i] * vi for vr, vi in zip(rows[r], rows[i])]
     flat = img.transform((w, h), Image.Transform.PERSPECTIVE, [r[8] for r in rows], Image.Resampling.BICUBIC)
-    show({"output": save(clarify(flat) if a.enhance else flat, a.out), "size": [w, h]})
+    files = save_pair(flat, clarify(flat, a.strong), a.out, a.image) if a.enhance else {"output": save(flat, a.out)}
+    show({**files, "size": [w, h]})
 
 
 def cmd_compare(a: argparse.Namespace) -> None:
@@ -286,7 +302,7 @@ def cmd_recover(a: argparse.Namespace) -> None:
         img = img.crop(parse_box(a.box, *img.size))
     gamma = max(0.3, min(a.gamma, 4.0))
     lut = [round(((i / 255) ** (1 / gamma)) * 255) for i in range(256)]
-    show({"output": save(clarify(img.point(lut * 3)), a.out), "gamma": gamma})
+    show({**save_pair(img, clarify(img.point(lut * 3), a.strong), a.out, a.image), "gamma": gamma})
 
 
 def cmd_ela(a: argparse.Namespace) -> None:
@@ -304,6 +320,35 @@ def cmd_ela(a: argparse.Namespace) -> None:
         "how_much_to_trust": "Little. Works only on an original JPEG. Photos re-saved by WhatsApp, Instagram and "
                              "similar apps lose the traces. Edges, text and flat areas differ naturally. "
                              "Never call a photo edited, or genuine, from this alone.",
+    })
+
+
+def cmd_clean(a: argparse.Namespace) -> None:
+    src, out = load(a.image), Path(a.out)
+    if out.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+        fail("--out must end in .jpg or .png")
+    if out.exists() and out.samefile(a.image):
+        fail("--out is the original photo. Choose another name, so the original stays as it is.")
+    img = ImageOps.exif_transpose(src).convert("RGB")
+    draw = ImageDraw.Draw(img)
+    boxes = [parse_box(raw, *img.size) for raw in a.cover or []]
+    for x1, y1, x2, y2 in boxes:
+        draw.rectangle((x1, y1, x2 - 1, y2 - 1), fill="black")
+    # Only pixels go into a new image, so no date, GPS, camera or hidden preview can follow. The colour profile stays.
+    fresh = Image.new("RGB", img.size)
+    fresh.paste(img)
+    extra = {"icc_profile": src.info["icc_profile"]} if src.mode in {"RGB", "RGBA"} and src.info.get("icc_profile") else {}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.suffix.lower() == ".png":
+        fresh.save(out, format="PNG", **extra)
+    else:
+        fresh.save(out, format="JPEG", quality=95, subsampling=0, **extra)
+    left = Image.open(out).getexif()
+    show({
+        "output": str(out), "size": list(fresh.size), "areas_covered": [list(b) for b in boxes],
+        "metadata_left": len(left) + len(left.get_ifd(GPS_IFD)),
+        "note": "Solid boxes are used because blurred text can sometimes be recovered. Signs, plates, reflections and views "
+                "that are not covered can still give the place away.",
     })
 
 
@@ -350,6 +395,14 @@ def main() -> None:
     s.add_argument("--quality", type=int, default=90)
     s.add_argument("--force", action="store_true")
     s.add_argument("--out", required=True)
+
+    s = add("clean", cmd_clean, "image")
+    s.add_argument("--cover", action="append", help="area to black out, repeatable")
+    s.add_argument("--out", required=True)
+
+    for name in ("crop", "signs", "straighten", "recover"):
+        sub.choices[name].add_argument("--strong", action="store_true",
+                                       help="more contrast for faint letters, but colours are no longer true")
 
     a = p.parse_args()
     a.func(a)

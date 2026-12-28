@@ -22,11 +22,15 @@ How to run steps 3 to 5 with whatever tools are present. Use the first row that 
 
 Reading the result:
 - The address changes to `/maps/place/...`: Google found exactly one match. Strong lead. The coordinates are after `!3d` and `!4d`.
+- `python3 scripts/geo_chronolocation.py read-link "URL"` reads the coordinates for you, and says whether they are the place itself or only the middle of the map.
+- **A single hit counts only if it agrees with the state shown by number plates, signs or script.** Google also shows one result when the right shop is not on the map at all. For India run `state-check --hit STATE` with every plate, PIN, GSTIN, phone code and script in the photo. No agreement: not a hit.
 - A list: open the ones whose category and road fit.
 - Closed shops stay listed as "Permanently closed". They still count.
 - Pages load slowly. Wait 4 to 7 seconds, then read the page text or take a screenshot.
 
 ## Searching a name
+
+**If a place looks familiar, write it down as a guess and test it by name.** Search the guessed name first, since it costs one search. Then the hit must pass the same checks as any other: the state, the neighbours, ground level. If it fails, cross it out and do not bend the clues to fit it.
 
 1. Rank the names by rarity. Family names, odd spellings and local words are rare. "Electronics", "Medical Store", "New" and "Shree" are not.
 2. Search the script on the sign and a Latin spelling. Try spelling variants: Rajindra, Rajendra, Rajinder.
@@ -50,6 +54,20 @@ Reading the result:
 - Note the capture month. A missing billboard or a new building is normal. A different window count is not.
 
 No Street View at that spot: try the photos on the place listing, Mapillary, Apple Look Around, Yandex (Russia and neighbours), Baidu (China), Naver or Kakao (Korea), local reels and videos. For aerial or drone photos, satellite view shows the road layout.
+
+## Where the camera stood
+
+When three or more landmarks in the photo can be placed on the map (towers, temple tops, water tanks, chimneys, hill tops), their positions across the picture fix the camera:
+
+```bash
+python3 scripts/geo_chronolocation.py find-camera --width 4000 --fov 68 --landmark LAT,LON,X --landmark LAT,LON,X --landmark LAT,LON,X
+```
+
+- `X` is the pixel column of the landmark's centre in the whole, uncropped photo. `inspect` gives the width.
+- Two landmarks are enough if you know the camera heading: add `--heading`.
+- With exactly three, the fit is always close, so it proves nothing. Add a fourth to test it.
+- Spread-out landmarks at different distances work best. Look at how far the answer moves if the lens angle is off.
+- It gives a lead. Match it at ground level like any other.
 
 ## OpenStreetMap queries
 

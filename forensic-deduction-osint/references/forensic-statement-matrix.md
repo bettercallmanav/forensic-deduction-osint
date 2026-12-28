@@ -15,7 +15,7 @@ So never write "they are lying", "deceptive", "guilty", or a trait or diagnosis 
 
 ## Steps
 
-**1. Facts.** List what was actually said and done, with dates and exact short quotes. Keep the user's own interpretation in a separate list. Note what you cannot see: other chats, tone of voice, the other side.
+**1. Facts.** List what was actually said and done, with dates and exact short quotes. Number them F1, F2 and so on, and give the numbers whenever you conclude something from them. Keep the user's own interpretation in a separate list. Note what you cannot see: other chats, tone of voice, the other side.
 
 **2. Normal for them.** Compare with how this person usually writes to this user. No sample means no claims about "unusual". Short replies, spelling and emojis mean little.
 
@@ -29,7 +29,7 @@ It lists checkable details and simple counts in English, Hindi and Hinglish. It 
 
 **4. What each side wants.** What does the sender gain if the user agrees? What is treated as already decided? Which option was left out? Is there pressure: a deadline, guilt, flattery? Say this as a possibility tied to a quote.
 
-**5. Two or three readings.** Always include the ordinary one: busy, tired, unsure, badly worded. For each, say what supports it, what goes against it and what you would expect to see next if it were true. Rank them if the evidence allows.
+**5. Two or three readings.** Always include the ordinary one: busy, tired, unsure, badly worded. For each, say what supports it and what goes against it, by fact number, and what you would expect to see next if it were true. Rank them if the evidence allows.
 
 **6. Next step.** One recommendation, plus one or two honest, open questions the user can ask. Examples:
 - "Walk me through what happened after the meeting?"
@@ -50,7 +50,7 @@ Do not write trick questions, traps, or lines meant to be denied later. They dam
 ## Check before answering
 
 - Would this line fit most people in the same spot? Cut it.
-- Does each reading point to a quote or fact? If not, cut it.
+- Does each reading point to a quote or a numbered fact? If not, cut it.
 - Did I give the other person's fair explanation?
 - Am I only agreeing with what the user already fears? Say plainly if the messages do not support it.
 

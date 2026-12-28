@@ -9,6 +9,9 @@ Commands
   links       ready map links: name search, Street View, satellite, OpenStreetMap
   osm-query   OpenStreetMap query for a shop name and/or things near each other
   triangulate rough position from a road sign that lists distances to two towns
+  find-camera where the photo was taken from, using landmarks whose map position is known
+  state-check India: does a map hit agree with the plates, PIN, GSTIN, phone code and script in the photo
+  read-link   coordinates and heading from a pasted map link
 """
 
 from __future__ import annotations
@@ -17,9 +20,10 @@ import argparse
 import datetime as dt
 import json
 import math
+import re
 import sys
 from typing import Any
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, unquote_plus
 from zoneinfo import ZoneInfo
 
 EARTH_KM = 6371.0088
@@ -38,6 +42,44 @@ OSM_TAGS = {
     "park": '["leisure"="park"]', "supermarket": '["shop"="supermarket"]',
     "water_tower": '["man_made"="water_tower"]', "chimney": '["man_made"="chimney"]',
     "mast": '["man_made"~"^(mast|tower)$"]', "bus_station": '["amenity"="bus_station"]',
+}
+
+
+# India: number plate code, GST code and main sign scripts for each state.
+STATES = {
+    "Andaman and Nicobar": ("AN", "35", "devanagari bengali"), "Andhra Pradesh": ("AP", "37 28", "telugu"),
+    "Arunachal Pradesh": ("AR", "12", "latin"), "Assam": ("AS", "18", "assamese bengali"),
+    "Bihar": ("BR", "10", "devanagari"), "Chandigarh": ("CH", "04", "devanagari gurmukhi"),
+    "Chhattisgarh": ("CG", "22", "devanagari"), "Dadra, Daman and Diu": ("DD DN", "26 25", "gujarati devanagari"),
+    "Delhi": ("DL", "07", "devanagari gurmukhi urdu"), "Goa": ("GA", "30", "devanagari"),
+    "Gujarat": ("GJ", "24", "gujarati"), "Haryana": ("HR", "06", "devanagari"),
+    "Himachal Pradesh": ("HP", "02", "devanagari"), "Jammu and Kashmir": ("JK", "01", "urdu devanagari"),
+    "Jharkhand": ("JH", "20", "devanagari"), "Karnataka": ("KA", "29", "kannada"), "Kerala": ("KL", "32", "malayalam"),
+    "Ladakh": ("LA", "38", "tibetan urdu"), "Lakshadweep": ("LD", "31", "malayalam"),
+    "Madhya Pradesh": ("MP", "23", "devanagari"), "Maharashtra": ("MH", "27", "devanagari"),
+    "Manipur": ("MN", "14", "bengali meitei"), "Meghalaya": ("ML", "17", "latin"), "Mizoram": ("MZ", "15", "latin"),
+    "Nagaland": ("NL", "13", "latin"), "Odisha": ("OD OR", "21", "odia"), "Puducherry": ("PY", "34", "tamil"),
+    "Punjab": ("PB", "03", "gurmukhi"), "Rajasthan": ("RJ", "08", "devanagari"), "Sikkim": ("SK", "11", "devanagari"),
+    "Tamil Nadu": ("TN", "33", "tamil"), "Telangana": ("TG TS", "36", "telugu urdu"),
+    "Tripura": ("TR", "16", "bengali"), "Uttar Pradesh": ("UP", "09", "devanagari urdu"),
+    "Uttarakhand": ("UK UA", "05", "devanagari"), "West Bengal": ("WB", "19", "bengali"),
+}
+# First digits of a PIN code. The longest match wins. Two codes mean the area is shared.
+PIN_AREAS = {
+    "DL": "11", "HR": "12 13", "PB": "14 15", "PB CH": "16", "HP": "17", "JK": "18 19", "LA": "194",
+    "UP": "20 21 22 23 24 25 26 27 28", "UP UK": "244 246 247 262", "UK": "248 249 263",
+    "RJ": "30 31 32 33 34", "GJ": "36 37 38 39", "GJ DD": "362 396", "MH": "40 41 42 43 44", "GA": "403",
+    "MP": "45 46 47 48", "CG": "49", "TG": "50", "AP": "51 52 53", "AP PY": "533", "KA": "56 57 58 59",
+    "TN": "60 61 62 63 64", "TN PY": "605 607 609", "KL": "67 68 69", "KL PY": "673", "KL LD": "682",
+    "WB": "70 71 72 73 74", "SK": "737", "AN": "744", "OD": "75 76 77", "AS": "78", "AR": "790 791 792",
+    "ML": "793 794", "MN": "795", "MZ": "796", "NL": "797 798", "TR": "799", "BR": "80 81 82 84 85", "BR JH": "813",
+    "JH": "814 815 816 822 825 826 827 828 829 83",
+}
+PHONE_AREAS = {
+    "DL": "011", "HR": "0124 0129 0130 0180 0184 01262", "UP": "0120 0121 0522 0512 0562", "PB CH HR": "0172",
+    "PB": "0161 0181 0183", "HP": "0177", "UK": "0135", "RJ": "0141 0291 0294", "MH": "022 020 0712", "GJ": "079 0261 0265",
+    "GA": "0832", "MP": "0731 0755 0751 0761", "CG": "0771", "KA": "080", "TN": "044 0422", "TG": "040", "AP": "0866 0891",
+    "KL": "0471 0484", "WB": "033", "OD": "0674", "BR": "0612", "JH": "0651 0657", "AS": "0361",
 }
 
 
@@ -125,6 +167,8 @@ def cmd_when(a: argparse.Namespace) -> None:
         except ValueError:
             fail("use --date YYYY-MM-DD")
     else:
+        if not 1 <= a.year <= 9999:
+            fail("--year must be between 1 and 9999")
         dates = [dt.date(a.year, m, d) for m in range(1, 13) for d in (1, 15)]
     found = []
     for day in dates:
@@ -270,6 +314,204 @@ def cmd_triangulate(a: argparse.Namespace) -> None:
     })
 
 
+def cmd_find_camera(a: argparse.Namespace) -> None:
+    marks = []
+    for raw in a.landmark:
+        try:
+            lat, lon, x = raw.split(",")
+            marks.append((*point(f"{lat},{lon}"), float(x)))
+        except ValueError:
+            fail(f"a landmark is lat,lon,x where x is its pixel column, got: {raw}")
+    if not 10 <= a.fov <= 140 or any(not 0 <= m[2] <= a.width for m in marks):
+        fail("--fov must be 10 to 140 degrees and every x must lie inside --width")
+    if len(marks) < (3 if a.heading is None else 2):
+        fail("give at least 3 landmarks, or 2 landmarks and --heading")
+    if len({m[:2] for m in marks}) < len(marks):
+        fail("two landmarks have the same position")
+    lat0, lon0 = (sum(m[i] for m in marks) / len(marks) for i in (0, 1))
+    north, east = math.radians(1) * EARTH_KM * 1000, math.radians(1) * EARTH_KM * 1000 * math.cos(math.radians(lat0))
+    spots = [((m[1] - lon0) * east, (m[0] - lat0) * north) for m in marks]  # metres on a flat plane
+
+    def solve(heading: float, fov: float) -> tuple[float, float, float] | None:
+        """(x, y, error) where the sight lines meet, if every landmark is then in front of the camera."""
+        focal = a.width / 2 / math.tan(math.radians(fov / 2))
+        angles = [math.radians(heading) + math.atan((m[2] - a.width / 2) / focal) for m in marks]
+        aa = ab = bb = ac = bc = 0.0
+        for (px, py), t in zip(spots, angles):
+            nx, ny = math.cos(t), -math.sin(t)
+            c = nx * px + ny * py
+            aa, ab, bb, ac, bc = aa + nx * nx, ab + nx * ny, bb + ny * ny, ac + nx * c, bc + ny * c
+        det = aa * bb - ab * ab
+        if det < 1e-7:
+            return None
+        x, y = (ac * bb - bc * ab) / det, (aa * bc - ab * ac) / det
+        errors = []
+        for (px, py), t in zip(spots, angles):
+            if (px - x) * math.sin(t) + (py - y) * math.cos(t) <= 1 or math.hypot(px - x, py - y) > a.max_km * 1000:
+                return None
+            errors.append((math.degrees(math.atan2(px - x, py - y) - t) + 180) % 360 - 180)
+        return x, y, math.sqrt(sum(e * e for e in errors) / len(errors))
+
+    def best(fov: float) -> list[tuple[float, float, float, float]]:
+        if a.heading is not None:
+            hit = solve(a.heading, fov)
+            return [(*hit, a.heading % 360)] if hit else []
+        step, count = 0.25, 1440
+        scan = [solve(i * step, fov) for i in range(count)]
+        found = []
+        for i, here in enumerate(scan):
+            around = [scan[i - 1], scan[(i + 1) % count]]
+            if not here or any(n and n[2] < here[2] for n in around):
+                continue
+            mid, size = i * step, step
+            while size > 1e-5:
+                tries = [(s, h) for h in (mid - size, mid, mid + size) if (s := solve(h, fov))]
+                nearest = min(tries, key=lambda t: t[0][2])
+                mid, size = nearest[1], size / 2
+            hit = solve(mid, fov)
+            if hit and hit[2] <= a.max_error:
+                found.append((*hit, mid % 360))
+        return sorted(found, key=lambda f: f[2])[:3]
+
+    out = []
+    # The lens angle is the shakiest input, so redo it a little narrower and wider to see how far the answer moves.
+    others = [best(fov) for fov in (a.fov * 0.94, a.fov * 1.06)]
+    for x, y, err, heading in best(a.fov):
+        lat, lon = lat0 + y / north, lon0 + x / east
+        moved = [min((math.hypot(o[0] - x, o[1] - y) for o in other), default=None) for other in others]
+        known = [m for m in moved if m is not None]
+        out.append({
+            "at": f"{lat:.6f},{lon:.6f}", "heading_deg": round(heading, 1), "misfit_deg": round(err, 2),
+            "moves_by_m_if_lens_angle_is_6pct_off": round(max(known)) if known else "no solution, treat as rough",
+            "street_view": f"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={lat:.6f},{lon:.6f}"
+                           f"&heading={heading:.0f}&pitch=5&fov=80",
+        })
+    show({
+        "candidates": out,
+        "note": "Use the whole, uncropped photo and the centre of each landmark. This is a lead: match the spot at ground level. "
+                "With 3 landmarks a misfit near 0 proves nothing, a 4th landmark tests it." if out else
+                "No spot sees these landmarks in that order. Recheck which landmark is which, the lens angle and whether the "
+                "photo is cropped or mirrored.",
+    })
+
+
+def codes(table: dict[str, str], digits: str) -> set[str]:
+    """State codes for the longest prefix of digits found in the table."""
+    for size in range(len(digits), 1, -1):
+        for owners, prefixes in table.items():
+            if digits[:size] in prefixes.split():
+                return set(owners.split())
+    return set()
+
+
+def cmd_state_check(a: argparse.Namespace) -> None:
+    by_code = {code: name for name, (plates, _, _) in STATES.items() for code in plates.split()}
+    names = {re.sub(r"[^a-z]", "", n.lower()): n for n in STATES} | {c.lower(): n for c, n in by_code.items()}
+    names |= {"orissa": "Odisha", "pondicherry": "Puducherry", "newdelhi": "Delhi", "jk": "Jammu and Kashmir",
+              "jammukashmir": "Jammu and Kashmir", "uttaranchal": "Uttarakhand", "nctofdelhi": "Delhi"}
+
+    def state(raw: str) -> str:
+        name = names.get(re.sub(r"[^a-z]", "", raw.lower()))
+        if not name:
+            fail(f"unknown Indian state {raw!r}")
+        return name
+
+    clues: list[tuple[str, str, set[str]]] = []  # strength, label, states
+    skipped = []
+
+    def add(strength: str, label: str, states: set[str], why_not: str) -> None:
+        if states:
+            clues.append((strength, label, states))
+        else:
+            skipped.append(f"{label}: {why_not}")
+
+    for raw in a.named or []:
+        add("strong", f"name on a sign: {raw}", {state(raw)}, "")
+    for raw in a.gstin or []:
+        add("strong", f"GSTIN {raw.strip()[:2]}...", {n for n, (_, gst, _) in STATES.items() if raw.strip()[:2] in gst.split()},
+            "no state has that code, so it is probably misread")
+    for raw in a.pin or []:
+        digits = re.sub(r"\D", "", raw)
+        if not 3 <= len(digits) <= 6:
+            fail(f"--pin needs at least the first three digits, got: {raw}")
+        add("strong", f"PIN {digits}", {by_code[c] for c in codes(PIN_AREAS, digits)}, "no such postal area, so it is probably misread")
+    for raw in a.phone or []:
+        digits = re.sub(r"\D", "", raw)
+        digits = digits[2:] if len(digits) == 12 and digits.startswith("91") else digits
+        if re.fullmatch(r"[6-9]\d{9}", digits):
+            skipped.append("ten-digit mobile number: it does not locate anything")
+            continue
+        digits = digits if digits.startswith("0") else "0" + digits
+        add("strong", f"phone code {digits[:5]}", {by_code[c] for c in codes(PHONE_AREAS, digits)}, "not in the short list, look it up")
+    for raw in a.plate or []:
+        text = re.sub(r"[^A-Z0-9]", "", raw.upper())
+        add("plate", f"plate {text[:4]}", {by_code[text[:2]]} if text[:2] in by_code else set(),
+            "BH plates belong to no state" if re.match(r"\d\dBH", text) or text == "BH" else "no state has those letters")
+    known = {s for _, _, scripts in STATES.values() for s in scripts.split()}
+    for raw in a.script or []:
+        if raw.lower() not in known:
+            fail(f"unknown script {raw}. Known: {', '.join(sorted(known))}")
+        add("script", f"{raw.lower()} script", {n for n, (_, _, scripts) in STATES.items() if raw.lower() in scripts.split()}, "")
+    if not clues and not skipped:
+        fail("give at least one clue: --plate, --pin, --gstin, --phone, --named or --script")
+
+    common = set(STATES)
+    for _, _, states in clues:
+        common &= states
+    out: dict[str, Any] = {
+        "clues": [{"clue": label, "points_to": sorted(states)} for _, label, states in clues],
+        "states_that_fit_every_clue": sorted(common) if clues else [],
+    }
+    if skipped:
+        out["not_used"] = skipped
+    if a.hit:
+        hit = state(a.hit)
+        fits = {kind: [hit in states for k, _, states in clues if k == kind] for kind in ("strong", "plate", "script")}
+        if fits["strong"]:
+            good, basis = all(fits["strong"]), "text on signs"
+        elif fits["plate"]:
+            good, basis = sum(fits["plate"]) * 2 > len(fits["plate"]), "number plates"
+        else:
+            good, basis = bool(fits["script"]) and all(fits["script"]), "script"
+        against = [label for _, label, states in clues if hit not in states]
+        weak = good and not fits["strong"] and len(fits["plate"]) < 2
+        out = {
+            "hit_state": hit, "hit_counts": good,
+            "verdict": "no usable clue, so the hit is only a guess" if not clues else
+                       f"agrees with the {basis}" + (", but that is weak on its own" if weak else "") if good else
+                       f"does not agree with the {basis}",
+            "clues_against": against, **out,
+        }
+    out["note"] = ("Vehicles travel and shops print head office addresses, so explain every clue that points elsewhere. "
+                   "Agreeing on the state is the minimum for a hit to count, not proof of the spot.")
+    show(out)
+
+
+def cmd_read_link(a: argparse.Namespace) -> None:
+    url = unquote_plus(a.url)
+    n = r"(-?\d{1,3}(?:\.\d+)?)"
+    kinds = (("the place itself", rf"!3d{n}!4d{n}"), ("the camera position", rf"viewpoint={n},{n}"),
+             ("a marked point", rf"[?&](?:q|query|ll|destination)=(?:loc:)?{n},\s*{n}"), ("a marked point", rf"mlat={n}&mlon={n}"),
+             ("the map view", rf"@{n},{n}"), ("the map view", rf"#map=\d+(?:\.\d+)?/{n}/{n}"),
+             ("the map view", rf"[?&]lat={n}&lng={n}"), ("the map view", rf"[?&]center={n},{n}"))
+    for kind, pattern in kinds:
+        # A route or list holds several places. The last pair is the one the link was opened for.
+        pairs = re.findall(pattern, url)
+        if pairs:
+            break
+    else:
+        fail("no coordinates in that link. Short links such as maps.app.goo.gl must be opened first; then copy the full address.")
+    lat, lon = point(",".join(pairs[-1]))
+    pano = re.search(r"@-?[\d.]+,-?[\d.]+,\d+a,", url)
+    heading = re.search(r"[?&]heading=(-?[\d.]+)", url) or re.search(r",(-?[\d.]+)h[,/]", url)
+    name = re.search(r"/maps/(?:place|search)/([^/@]+)", url)
+    show({
+        "at": f"{lat},{lon}", "this_is": "the camera position" if pano and kind == "the map view" else kind,
+        "name": name.group(1).strip() if name else None, "heading_deg": float(heading.group(1)) % 360 if heading else None,
+        "note": "The map view is only the middle of the screen, not a place." if kind == "the map view" and not pano else None,
+    })
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -327,11 +569,34 @@ def main() -> None:
     s.add_argument("--p2", required=True, help="lat,lon,km")
     s.set_defaults(func=cmd_triangulate)
 
+    s = sub.add_parser("find-camera")
+    s.add_argument("--landmark", action="append", required=True, help="lat,lon,x with x the pixel column, repeat 3 or more times")
+    s.add_argument("--width", type=float, required=True, help="image width in pixels, uncropped")
+    s.add_argument("--fov", type=float, default=68.0, help="how wide the lens sees, in degrees")
+    s.add_argument("--heading", type=float, help="where the photo's centre points, if known. Then 2 landmarks are enough")
+    s.add_argument("--max-error", type=float, default=1.5, help="largest misfit in degrees")
+    s.add_argument("--max-km", type=float, default=60.0, help="farthest a landmark can be")
+    s.set_defaults(func=cmd_find_camera)
+
+    s = sub.add_parser("state-check")
+    s.add_argument("--hit", help="state of the map hit, e.g. Haryana. Leave out to list the states the clues point to")
+    s.add_argument("--plate", action="append", help="number plate or its first letters, repeat per vehicle")
+    s.add_argument("--pin", action="append", help="PIN code or its first three digits")
+    s.add_argument("--gstin", action="append", help="GSTIN or its first two digits")
+    s.add_argument("--phone", action="append", help="landline number with its area code")
+    s.add_argument("--named", action="append", help="state written on a sign or bus stand")
+    s.add_argument("--script", action="append", help="e.g. devanagari, gurmukhi, tamil")
+    s.set_defaults(func=cmd_state_check)
+
+    s = sub.add_parser("read-link")
+    s.add_argument("url")
+    s.set_defaults(func=cmd_read_link)
+
     argv = sys.argv[1:]
     # Let "--at -33.9,18.4" work: argparse would read a leading minus as an option.
     fixed: list[str] = []
     for item in argv:
-        if fixed and fixed[-1] in {"--at", "--a", "--b", "--around", "--p1", "--p2"} and item.startswith("-"):
+        if fixed and fixed[-1] in {"--at", "--a", "--b", "--around", "--p1", "--p2", "--landmark"} and item.startswith("-"):
             fixed[-1] = f"{fixed[-1]}={item}"
         else:
             fixed.append(item)
