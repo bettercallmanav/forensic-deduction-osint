@@ -12,7 +12,9 @@ One rule runs through all of it: **a clue gives you a guess, only a check gives 
 
 ## See it work
 
-I paused a stranger's vlog at 0:02 and gave that one frame to an AI. No GPS, no caption, no title. It named the junction. (45 seconds, with sound)
+I paused a stranger's vlog at 0:02 and gave that one frame to an AI. No GPS, no caption, no title. It named the junction.
+
+The video is 45 seconds long. Turn the sound on.
 
 https://github.com/user-attachments/assets/fc0899d6-ec5d-4be0-9a35-95f603c34d26
 
